@@ -1,0 +1,15 @@
+CREATE OR REPLACE TABLE "CENTRA_WITH_COORDS" AS
+SELECT 
+    c.*,
+    r."Souradnice_X"   AS "LONGITUDE",
+    r."Souradnice_Y"   AS "LATITUDE",
+    r."Kod_ADM"        AS "KOD_ADM",
+    r."Nazev_obce"     AS "OBEC_RUIAN",
+    r."Nazev_ulice"    AS "ULICE_RUIAN",
+    r."Cislo_domovni"  AS "CISLO_RUIAN"
+FROM "MAMO_CENTRA_CLEAN" c
+LEFT JOIN "RUIAN_FOR_MAMO" r
+    ON c."PSC_NORM" = r."PSC_NORM"
+   AND c."CITY_NORM" = UPPER(r."Nazev_obce")
+   AND c."CISLO_DOMOVNI" = r."Cislo_domovni"
+   AND LEFT(c."ULICE_NORM", 10) = LEFT(UPPER(r."Nazev_ulice"), 10);

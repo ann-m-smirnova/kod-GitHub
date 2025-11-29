@@ -1,0 +1,28 @@
+CREATE OR REPLACE TABLE "CENTRA_FALLBACK" AS
+WITH null_centra AS (
+    SELECT *
+    FROM "CENTRA_WITH_COORDS"
+    WHERE
+        (LONGITUDE IS NULL OR LONGITUDE = '')
+        OR (LATITUDE IS NULL OR LATITUDE = '')
+),
+ruian_ranked AS (
+    SELECT
+        r.*,
+        ROW_NUMBER() OVER (
+            PARTITION BY r."PSC_NORM", UPPER(r."Nazev_obce")
+            ORDER BY r."Cislo_domovni"
+        ) AS rn
+    FROM "RUIAN_ADRESY" r
+)
+SELECT
+    c."name",
+    c."PSC_NORM",
+    c."CITY_NORM",
+    r."Souradnice_X" AS LONGITUDE_FB,
+    r."Souradnice_Y" AS LATITUDE_FB
+FROM null_centra c
+LEFT JOIN ruian_ranked r
+    ON c."PSC_NORM" = r."PSC_NORM"
+    AND c."CITY_NORM" = UPPER(r."Nazev_obce")
+    AND r.rn = 1;

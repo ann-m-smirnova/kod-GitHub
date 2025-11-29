@@ -1,0 +1,88 @@
+CREATE OR REPLACE TABLE "CENTRA_FINAL" AS
+
+WITH base AS (
+    SELECT * FROM "CENTRA_WITH_COORDS"
+),
+fb_strict AS (
+    SELECT f."name", f."PSC_NORM", UPPER(f."CITY_NORM") AS CITY_NORM,
+           f."LONGITUDE_FB", f."LATITUDE_FB"
+    FROM "CENTRA_FALLBACK" f
+),
+fb_city_psc AS (
+    SELECT f."PSC_NORM", UPPER(f."CITY_NORM") AS CITY_NORM,
+           ANY_VALUE(f."LONGITUDE_FB") AS LONGITUDE_FB,
+           ANY_VALUE(f."LATITUDE_FB")  AS LATITUDE_FB
+    FROM "CENTRA_FALLBACK" f
+    GROUP BY f."PSC_NORM", UPPER(f."CITY_NORM")
+),
+fb_psc AS (
+    SELECT f."PSC_NORM",
+           ANY_VALUE(f."LONGITUDE_FB") AS LONGITUDE_FB,
+           ANY_VALUE(f."LATITUDE_FB")  AS LATITUDE_FB
+    FROM "CENTRA_FALLBACK" f
+    GROUP BY f."PSC_NORM"
+),
+ruian_psc AS (
+    SELECT r."PSC_NORM",
+           ANY_VALUE(r."Souradnice_X") AS LONGITUDE_RUIAN_PSC,
+           ANY_VALUE(r."Souradnice_Y") AS LATITUDE_RUIAN_PSC
+    FROM "RUIAN_FOR_MAMO" r
+    GROUP BY r."PSC_NORM"
+),
+ruian_city AS (
+    SELECT UPPER(r."Nazev_obce") AS CITY_NORM,
+           ANY_VALUE(r."Souradnice_X") AS LONGITUDE_RUIAN_CITY,
+           ANY_VALUE(r."Souradnice_Y") AS LATITUDE_RUIAN_CITY
+    FROM "RUIAN_FOR_MAMO" r
+    GROUP BY UPPER(r."Nazev_obce")
+)
+
+SELECT
+    b."name", b."email", b."region", b."wait_text", b."updated",
+    b."detail_url", b."online_booking", b."source",
+    b."address_line_1_1", b."street", b."ZIP_code", b."City",
+    b."country_code", b."ULICE_NORM", b."CISLO_DOMOVNI",
+    b."ULICE_FIRSTWORD", b."PSC_NORM", b."CITY_NORM",
+
+    COALESCE(
+        b."LONGITUDE",
+        fb1."LONGITUDE_FB",
+        fb2."LONGITUDE_FB",
+        fb3."LONGITUDE_FB",
+        rp."LONGITUDE_RUIAN_PSC",
+        rc."LONGITUDE_RUIAN_CITY"
+    ) AS "LONGITUDE_FINAL",
+
+    COALESCE(
+        b."LATITUDE",
+        fb1."LATITUDE_FB",
+        fb2."LATITUDE_FB",
+        fb3."LATITUDE_FB",
+        rp."LATITUDE_RUIAN_PSC",
+        rc."LATITUDE_RUIAN_CITY"
+    ) AS "LATITUDE_FINAL",
+
+    CASE
+        WHEN b."LONGITUDE" IS NOT NULL THEN 'BASE_RUIAN'
+        WHEN fb1."LONGITUDE_FB" IS NOT NULL THEN 'FALLBACK_NAME'
+        WHEN fb2."LONGITUDE_FB" IS NOT NULL THEN 'FALLBACK_CITY_PSC'
+        WHEN fb3."LONGITUDE_FB" IS NOT NULL THEN 'FALLBACK_PSC'
+        WHEN rp."LONGITUDE_RUIAN_PSC" IS NOT NULL THEN 'RUIAN_BY_PSC'
+        WHEN rc."LONGITUDE_RUIAN_CITY" IS NOT NULL THEN 'RUIAN_BY_CITY'
+        ELSE 'NO_COORD'
+    END AS "GEO_SOURCE"
+
+FROM base b
+LEFT JOIN fb_strict fb1
+    ON b."PSC_NORM" = fb1."PSC_NORM"
+   AND UPPER(b."CITY_NORM") = fb1."CITY_NORM"
+   AND UPPER(b."name") = fb1."name"
+LEFT JOIN fb_city_psc fb2
+    ON b."PSC_NORM" = fb2."PSC_NORM"
+   AND UPPER(b."CITY_NORM") = fb2."CITY_NORM"
+LEFT JOIN fb_psc fb3
+    ON b."PSC_NORM" = fb3."PSC_NORM"
+LEFT JOIN ruian_psc rp
+    ON b."PSC_NORM" = rp."PSC_NORM"
+LEFT JOIN ruian_city rc
+    ON UPPER(b."CITY_NORM") = rc."CITY_NORM";
